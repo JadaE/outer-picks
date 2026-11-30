@@ -9,12 +9,12 @@ import Picks from './src/screens/Picks';
 import { AppCtx, Ctx, Me, T } from './src/ui';
 import { C } from './src/theme';
 import { sleeper, saveSetting, loadSetting } from './src/api';
-import { LEAGUES } from './src/config';
+import { LEAGUES, LEADERBOARD_KEY } from './src/config';
 import { getSecret, setSecret } from './src/secure';
 import { nflNow, loadWeek } from './src/picks/espn';
 import { loadPicks, savePicks } from './src/picks/store';
 import { restoreMessage } from './src/picks/restore';
-import { suggest, loadSavedKey, unlockWith, restoreForEntry } from './src/entry';
+import { suggest, unlockWith, restoreForEntry, ensureFamilyKey } from './src/entry';
 import { startPickSync } from './src/picks/retry';
 
 const toMe = (u: any): Me | null => (u?.user_id && /^\d{1,24}$/.test(String(u.user_id)) ? { user_id: String(u.user_id), username: String(u.username || u.display_name || ''), display_name: u.display_name || undefined, avatar: u.avatar || undefined } : null);
@@ -51,7 +51,7 @@ export default function App() {
     LEAGUES.forEach(l => sleeper.league(l.id).then((x: any) => x?.name && setNames(o => ({ ...o, [l.id]: String(x.name) }))).catch(() => {}));
     const saved = await loadSetting('username'); const lid = (await loadSetting('league')) || '';
     const okLid = LEAGUES.some(l => l.id === lid) ? lid : LEAGUES[0]?.id || '';
-    await loadSavedKey(() => getSecret('lb_family'));
+    await ensureFamilyKey(() => getSecret('lb_family'), { setKey: v => setSecret('lb_family', v), configured: LEADERBOARD_KEY });
     if (saved) { try { const u = toMe(await sleeper.user(saved)); if (u) return enter(u, okLid); } catch {} }
     setLeagueId(okLid); setPhase('pick');
   })(); }, []);
@@ -86,9 +86,9 @@ function PickPlayer({ leagueId, names, current, onLeague, onPick, onBack }: { le
   const [busy, setBusy] = useState(false);
   const [typed, setTyped] = useState('');
   const [pw, setPw] = useState('');
-  const [unlocked, setUnlocked] = useState<boolean | null>(null);
+  const [unlocked, setUnlocked] = useState<boolean | null>(LEADERBOARD_KEY ? true : null);
   const [hits, setHits] = useState<string[]>([]);
-  useEffect(() => { loadSavedKey(() => getSecret('lb_family')).then(setUnlocked); }, []);
+  useEffect(() => { ensureFamilyKey(() => getSecret('lb_family'), { setKey: v => setSecret('lb_family', v), configured: LEADERBOARD_KEY }).then(setUnlocked); }, []);
   useEffect(() => {
     const q = typed;
     if (q.trim().length < 2 || !leagueId) { setHits([]); return; }
