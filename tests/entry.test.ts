@@ -3,14 +3,16 @@
 // shared server, but a browser that has never been given the leaderboard password has no derived key, so restore says
 // 'locked' and the web shows 0 picks. Entering the password on the "Who are you?" screen derives + saves the key and the
 // restore then brings over every pick the server has, before the Picks screen shows.
-// Also covers the username suggestions (privacy: no full roster).
+// Also covers the username suggestions (privacy: no full roster) and v0.1.2: a pre-derived key from build-time
+// config skips the password prompt and auto-restores; with no (or invalid) key the prompt is still shown.
 import assert from 'node:assert/strict';
 import fs from 'fs';
 import * as gg from './gg/src/picks/sync';
 import { deriveFamilyKey } from '../src/picks/family';
 import { setKv, setFamilyKey, hasFamilyKey } from '../src/picks/sync';
 import { SITE_ORIGIN } from '../src/config';
-import { suggest, loadSavedKey, unlockWith, restoreForEntry, SUGGEST_CAP } from '../src/entry';
+import { suggest, loadSavedKey, unlockWith, restoreForEntry, SUGGEST_CAP, ensureFamilyKey, needsPasswordPrompt } from '../src/entry';
+import { parseLeaderboardKey } from '../src/config';
 import { Game, PickMap } from '../src/picks/core';
 
 let pass = 0, fail = 0;
@@ -97,6 +99,35 @@ const MICAH = { user_id: '1000000000000000022', username: 'micah', display_name:
     assert.deepEqual(suggest(roster, 'idm'), ['skidmark']);
   });
   await t('suggestions are plain usernames only (strings, no avatars or team names)', () => { for (const x of suggest(roster, 'mi')) assert.equal(typeof x, 'string'); });
+
+  await t('configured key: no password prompt, key is stored, restore brings server picks over by itself', async () => {
+    setFamilyKey(null); browser = {}; secrets.clear();
+    assert.equal(await ensureFamilyKey(deps.getKey, { setKey: async v => { secrets.set('lb_family', v); }, configured: k }), true);
+    assert.equal(needsPasswordPrompt(true), false);
+    assert.ok(!secrets.get('lb_family')!.includes(PASS), 'password must not be stored');
+    assert.deepEqual(JSON.parse(secrets.get('lb_family')!), k);
+    const r = await restoreForEntry(MICAH, 2026, 7, deps);
+    assert.equal(r.status, 'restored');
+    assert.equal(Object.values(browser).filter(p => p.week === 7).length, w7.length);
+  });
+  await t('no configured key: password prompt is still shown and restore stays locked', async () => {
+    setFamilyKey(null); browser = {}; secrets.clear();
+    assert.equal(await ensureFamilyKey(deps.getKey, { setKey: async v => { secrets.set('lb_family', v); }, configured: null }), false);
+    assert.equal(needsPasswordPrompt(false), true);
+    assert.equal(secrets.has('lb_family'), false);
+    assert.equal((await restoreForEntry(MICAH, 2026, 7, deps)).status, 'locked');
+    assert.equal(Object.values(browser).filter(p => p.week === 7).length, 0);
+  });
+  await t('placeholder or invalid configured key is ignored (prompt still shown)', async () => {
+    setFamilyKey(null); secrets.clear();
+    const placeholder = { live: 'YOUR_DERIVED_LIVE_KEY', archive: 'YOUR_DERIVED_ARCHIVE_KEY' };
+    assert.equal(parseLeaderboardKey(placeholder), null);
+    assert.equal(parseLeaderboardKey(undefined), null);
+    assert.equal(parseLeaderboardKey({ live: k.live, archive: 'nope' }), null);
+    assert.deepEqual(parseLeaderboardKey(k), k);
+    assert.equal(await ensureFamilyKey(deps.getKey, { configured: placeholder as any }), false);
+    assert.equal(needsPasswordPrompt(false), true);
+  });
 
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);

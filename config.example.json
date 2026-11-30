@@ -4,5 +4,6 @@
     { "id": "1000000000000000010", "label": "Mock League A" },
     { "id": "1000000000000000013", "label": "Mock League B" }
   ],
-  "hereNowSecretLink": "YOUR_HERENOW_SECRET_LINK"
+  "hereNowSecretLink": "YOUR_HERENOW_SECRET_LINK",
+  "leaderboardKey": { "live": "YOUR_DERIVED_LIVE_KEY", "archive": "YOUR_DERIVED_ARCHIVE_KEY" }
 }
