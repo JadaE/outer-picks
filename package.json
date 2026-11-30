@@ -27,6 +27,6 @@
     "typecheck": "bash tools/gen-config.sh && tsc --noEmit",
     "web": "expo start --web",
     "build": "bash tools/gen-config.sh && expo export --platform web",
-    "test": "tsx --require ./tests/rn-shim.cjs tests/picks.test.ts && tsx --require ./tests/rn-shim.cjs tests/sync.test.ts && tsx --require ./tests/rn-shim.cjs tests/sync-retry.test.ts && tsx --require ./tests/rn-shim.cjs tests/same-data.test.ts"
+    "test": "tsx --require ./tests/rn-shim.cjs tests/picks.test.ts && tsx --require ./tests/rn-shim.cjs tests/sync.test.ts && tsx --require ./tests/rn-shim.cjs tests/sync-retry.test.ts && tsx --require ./tests/rn-shim.cjs tests/same-data.test.ts && tsx --require ./tests/rn-shim.cjs tests/entry.test.ts"
   }
 }

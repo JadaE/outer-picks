@@ -1,23 +1,28 @@
 // Outer Picks: Galaxy Gridiron's Picks tab as a standalone web app (fork of Galaxy Gridiron).
 // Same data as GG: same picks server (GG's here.now Site Data), same leaderboard, same identity (Sleeper user_id +
 // username). Sleeper is read-only here: public GETs for league members, team names and the username lookup.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, Pressable, ScrollView, TextInput, Image, ActivityIndicator } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, Pressable, ScrollView, TextInput, ActivityIndicator, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import Picks from './src/screens/Picks';
 import { AppCtx, Ctx, Me, T } from './src/ui';
 import { C } from './src/theme';
-import { sleeper, avatarUrl, saveSetting, loadSetting } from './src/api';
+import { sleeper, saveSetting, loadSetting } from './src/api';
 import { LEAGUES } from './src/config';
-import { getSecret } from './src/secure';
+import { getSecret, setSecret } from './src/secure';
 import { nflNow, loadWeek } from './src/picks/espn';
 import { loadPicks, savePicks } from './src/picks/store';
-import { restoreOnStart, restoreMessage } from './src/picks/restore';
+import { restoreMessage } from './src/picks/restore';
+import { suggest, loadSavedKey, unlockWith, restoreForEntry } from './src/entry';
 import { startPickSync } from './src/picks/retry';
 
-type Member = { user_id: string; display_name?: string; avatar?: string; team?: string };
 const toMe = (u: any): Me | null => (u?.user_id && /^\d{1,24}$/.test(String(u.user_id)) ? { user_id: String(u.user_id), username: String(u.username || u.display_name || ''), display_name: u.display_name || undefined, avatar: u.avatar || undefined } : null);
+
+// Android Chrome: keep the page dark and full-height behind the app even if the template styles are missing (scroll fix).
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  for (const el of [document.documentElement, document.body]) { el.style.backgroundColor = C.bg; el.style.height = '100%'; el.style.margin = '0'; }
+}
 
 export default function App() {
   const [phase, setPhase] = useState<'loading' | 'pick' | 'ready'>('loading');
@@ -27,17 +32,18 @@ export default function App() {
   const [note, setNote] = useState('');
 
   const enter = useCallback(async (u: Me, lid: string) => {
-    setMe(u); setLeagueId(lid); setPhase('ready');
+    // Bring this user's shared picks in BEFORE the Picks screen mounts (picks carry-over fix, see src/entry.ts).
+    setPhase('loading');
     await saveSetting('username', u.username); await saveSetting('league', lid);
-    // Same as GG at launch: bring this user's shared picks back from the leaderboard. Never re-shares them.
+    let m = '';
     try {
       const n = await nflNow();
       const hadLocal = Object.keys(await loadPicks(u.user_id, n.season)).length > 0;
-      const r = await restoreOnStart({ uid: u.user_id, username: u.username, display: u.display_name }, () => getSecret('lb_family'),
-        { season: n.season, curWeek: n.week, load: () => loadPicks(u.user_id, n.season), save: p => savePicks(u.user_id, n.season, p), loadWeek: (s, w) => loadWeek(s, w) });
-      const m = restoreMessage(r, hadLocal);
-      if (m) { setNote(m); setTimeout(() => setNote(x => (x === m ? '' : x)), 6000); }
+      const r = await restoreForEntry(u, n.season, n.week, { getKey: () => getSecret('lb_family'), load: () => loadPicks(u.user_id, n.season), save: p => savePicks(u.user_id, n.season, p), loadWeek: (s, w) => loadWeek(s, w) });
+      m = r.status === 'locked' ? 'No leaderboard password on this browser yet, so your Galaxy Gridiron picks are not here. Tap the league name at the top and enter it.' : restoreMessage(r, hadLocal);
     } catch {}
+    setMe(u); setLeagueId(lid); setPhase('ready');
+    if (m) { setNote(m); setTimeout(() => setNote(x => (x === m ? '' : x)), 9000); }
   }, []);
 
   useEffect(() => { (async () => {
@@ -45,6 +51,7 @@ export default function App() {
     LEAGUES.forEach(l => sleeper.league(l.id).then((x: any) => x?.name && setNames(o => ({ ...o, [l.id]: String(x.name) }))).catch(() => {}));
     const saved = await loadSetting('username'); const lid = (await loadSetting('league')) || '';
     const okLid = LEAGUES.some(l => l.id === lid) ? lid : LEAGUES[0]?.id || '';
+    await loadSavedKey(() => getSecret('lb_family'));
     if (saved) { try { const u = toMe(await sleeper.user(saved)); if (u) return enter(u, okLid); } catch {} }
     setLeagueId(okLid); setPhase('pick');
   })(); }, []);
@@ -59,7 +66,7 @@ export default function App() {
   const ctx: Ctx | null = useMemo(() => (me ? { me, leagueName, openLeagues: () => setPhase('pick'), go: () => {} } : null), [me, leagueName]);
 
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ flex: 1, backgroundColor: C.bg }}>
       <StatusBar style="light" />
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         {phase === 'loading' ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.mint} /></View>
@@ -71,46 +78,61 @@ export default function App() {
   );
 }
 
-/** League picker (from config) + "who are you?" from that league's Sleeper members, or type a Sleeper username. */
+/** League picker (from config) + "who are you?": type your Sleeper username. Suggestions (usernames only, 2+ typed
+ * characters, at most 3) come from the league's members held in memory; the full roster is never rendered. */
 function PickPlayer({ leagueId, names, current, onLeague, onPick, onBack }: { leagueId: string; names: Record<string, string>; current: Me | null; onLeague: (id: string) => void; onPick: (u: Me) => void; onBack?: () => void }) {
-  const [members, setMembers] = useState<Member[] | null>(null);
+  const pool = useRef<{ lid: string; names: string[] } | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [typed, setTyped] = useState('');
+  const [pw, setPw] = useState('');
+  const [unlocked, setUnlocked] = useState<boolean | null>(null);
+  const [hits, setHits] = useState<string[]>([]);
+  useEffect(() => { loadSavedKey(() => getSecret('lb_family')).then(setUnlocked); }, []);
   useEffect(() => {
-    if (!leagueId) { setMembers([]); return; }
-    setMembers(null); setErr('');
-    sleeper.users(leagueId).then(us => setMembers((us || []).filter(u => u?.user_id).map(u => ({ user_id: String(u.user_id), display_name: u.display_name, avatar: u.avatar, team: u.metadata?.team_name }))))
-      .catch(() => { setMembers([]); setErr("Couldn't load this league from Sleeper. You can still type your Sleeper username below."); });
-  }, [leagueId]);
+    const q = typed;
+    if (q.trim().length < 2 || !leagueId) { setHits([]); return; }
+    const run = () => setHits(suggest(pool.current?.names || [], q).filter(n => n.toLowerCase() !== q.trim().toLowerCase()));
+    if (pool.current?.lid === leagueId) { run(); return; }
+    // members are fetched only once she starts typing, and kept in memory (never in the page)
+    sleeper.users(leagueId).then(us => { pool.current = { lid: leagueId, names: (us || []).map(u => String(u?.display_name || '')).filter(Boolean) }; run(); }).catch(() => {});
+  }, [typed, leagueId]);
   const choose = async (q: string) => {
     if (!q.trim()) return;
     setBusy(true); setErr('');
-    try { const u = toMe(await sleeper.user(q)); if (!u) throw new Error(); onPick(u); } catch { setErr(`No Sleeper user named "${q.trim()}"`); }
-    setBusy(false);
+    try {
+      const u = toMe(await sleeper.user(q));
+      if (!u) { setErr(`No Sleeper user named "${q.trim()}"`); setBusy(false); return; }
+      if (!unlocked && pw.trim()) {
+        const r = await unlockWith(pw, v => setSecret('lb_family', v));
+        if (r !== 'ok') { setErr(r === 'wrong' ? "That leaderboard password didn't work." : "Couldn't reach the leaderboard. Check your connection and try again."); setBusy(false); return; }
+        setUnlocked(true); setPw('');
+      }
+      setBusy(false); onPick(u);
+    } catch { setErr(`No Sleeper user named "${q.trim()}"`); setBusy(false); }
   };
   const chip = (on: boolean) => ({ borderRadius: 18, borderWidth: 1, borderColor: C.mint + '88', paddingHorizontal: 12, paddingVertical: 7, backgroundColor: on ? C.mint : 'transparent' });
+  const field = { color: C.text, borderColor: C.border, borderWidth: 1, borderRadius: 10, padding: 10, backgroundColor: C.card } as const;
   return (
-    <ScrollView contentContainerStyle={{ padding: 18, paddingTop: 44, gap: 14, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
+    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: 18, paddingTop: 44, paddingBottom: 48, gap: 14, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
       <Text style={{ color: C.text, fontSize: 26, fontWeight: '800' }}>🎯 Outer Picks</Text>
       <Text style={T.sub}>NFL pick'em and the win-loss leaderboard from Galaxy Gridiron. Same picks and same leaderboard as the app. Read-only on Sleeper.</Text>
       {onBack ? <Pressable onPress={onBack}><Text style={{ color: C.mint, fontWeight: '700' }}>← Back to picks{current ? ` (${current.display_name || current.username})` : ''}</Text></Pressable> : null}
       <Text style={{ color: C.text, fontWeight: '800' }}>League</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {LEAGUES.map(l => <Pressable key={l.id} onPress={() => onLeague(l.id)} style={chip(l.id === leagueId)}><Text style={{ color: l.id === leagueId ? C.bg : C.mint, fontWeight: '700' }}>{names[l.id] || l.label}</Text></Pressable>)}
+        {LEAGUES.map(l => <Pressable key={l.id} onPress={() => { onLeague(l.id); setHits([]); }} style={chip(l.id === leagueId)}><Text style={{ color: l.id === leagueId ? C.bg : C.mint, fontWeight: '700' }}>{names[l.id] || l.label}</Text></Pressable>)}
       </View>
       <Text style={{ color: C.text, fontWeight: '800' }}>Who are you?</Text>
-      {members === null ? <ActivityIndicator color={C.mint} /> : members.map(m => (
-        <Pressable key={m.user_id} disabled={busy} onPress={() => choose(m.user_id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 12, padding: 10 }}>
-          {m.avatar ? <Image source={{ uri: avatarUrl(m.avatar) }} style={{ width: 30, height: 30, borderRadius: 15 }} /> : <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: C.purple + '55' }} />}
-          <View style={{ flex: 1 }}><Text style={T.body}>{m.display_name || 'Member'}</Text>{m.team ? <Text style={T.sub}>{m.team}</Text> : null}</View>
-        </Pressable>
-      ))}
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-        <TextInput value={typed} onChangeText={setTyped} placeholder="Or type your Sleeper username" placeholderTextColor={C.dim} autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => choose(typed)}
-          style={{ flex: 1, color: C.text, borderColor: C.border, borderWidth: 1, borderRadius: 10, padding: 10, backgroundColor: C.card }} />
-        <Pressable disabled={busy || !typed.trim()} onPress={() => choose(typed)} style={chip(true)}><Text style={{ color: C.bg, fontWeight: '800' }}>{busy ? '…' : 'Go'}</Text></Pressable>
-      </View>
+      <TextInput testID="username" value={typed} onChangeText={setTyped} placeholder="Your Sleeper username" placeholderTextColor={C.dim} autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => choose(typed)} style={field} />
+      {hits.length ? <View testID="suggestions" style={{ gap: 6 }}>
+        {hits.map(n => <Pressable key={n} onPress={() => { setTyped(n); setHits([]); }} style={{ paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.card }}><Text style={T.body}>{n}</Text></Pressable>)}
+      </View> : null}
+      {unlocked === false ? <>
+        <Text style={{ color: C.text, fontWeight: '800' }}>Leaderboard password</Text>
+        <TextInput testID="lbpw" value={pw} onChangeText={setPw} placeholder="From whoever runs your league's picks" placeholderTextColor={C.dim} secureTextEntry autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => choose(typed)} style={field} />
+        <Text style={T.sub}>Needed once per browser to bring over your Galaxy Gridiron picks and see the leaderboard. Only a one-way code made from it is kept here.</Text>
+      </> : null}
+      <Pressable disabled={busy || !typed.trim()} onPress={() => choose(typed)} style={[chip(true), { alignSelf: 'flex-start', paddingHorizontal: 22 }]}><Text style={{ color: C.bg, fontWeight: '800' }}>{busy ? '…' : 'Go'}</Text></Pressable>
       {err ? <Text style={{ color: C.gold }}>{err}</Text> : null}
       <Text style={T.sub}>Please only pick yourself. Outer Picks never logs in to Sleeper and never changes anything there.</Text>
     </ScrollView>

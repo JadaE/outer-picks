@@ -18,7 +18,8 @@ Outer Picks is another window onto the **same** leaderboard, not a new one:
 ## Data and safety
 
 - Public NFL schedule and scores from ESPN's public scoreboard JSON (no key).
-- Sleeper is **read-only**: public GETs for the league members list, team/league names and the username lookup.
+- Sleeper is **read-only**: public GETs for the username lookup, league names, and league members (held in memory only, for up to 3 username suggestions after 2+ typed characters; the roster is never shown).
+- A browser needs the leaderboard password once (on "Who are you?") to bring over Galaxy Gridiron picks; only the derived key is kept.
   No login, no Sleeper session token, never writes to Sleeper.
 - No AI, no API keys.
 

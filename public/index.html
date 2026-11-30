@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B1022" />
+    <meta name="color-scheme" content="dark" />
+    <title>%WEB_TITLE%</title>
+    <!-- Scroll fix (Android Chrome): html/body/#root are dark and exactly one viewport tall (dvh follows the
+         address bar), the body never scrolls, and the app's ScrollView is the only scroller. Before, the body was the
+         default white and #root was 100% of a body sized to the large viewport, so the list was cut off and white
+         showed below it. -->
+    <style id="expo-reset">
+      html, body { height: 100%; margin: 0; padding: 0; background: #0B1022; color-scheme: dark; }
+      body { overflow: hidden; overscroll-behavior: none; }
+      #root { display: flex; flex-direction: column; flex: 1; height: 100%; height: 100dvh; min-height: 0; background: #0B1022; }
+    </style>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run Outer Picks.</noscript>
+    <div id="root"></div>
+  </body>
+</html>
