@@ -1,0 +1,7 @@
+{
+  "siteSlug": "YOUR-GG-SITE-SLUG",
+  "leagues": [
+    { "id": "1000000000000000010", "label": "Mock League A" },
+    { "id": "1000000000000000013", "label": "Mock League B" }
+  ]
+}
