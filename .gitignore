@@ -1,0 +1,12 @@
+# secrets / local config (never commit)
+config.local.json
+src/appconfig.generated.json
+.herenow/
+.env*
+*.keystore
+# build output
+node_modules
+dist/
+web-build/
+.expo/
+keys/
