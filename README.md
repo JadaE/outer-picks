@@ -24,6 +24,8 @@ Outer Picks is another window onto the **same** leaderboard, not a new one:
   leaderboard key at build time so there is no password prompt; picks restore runs on its own before the Picks screen.
   A dev build without that key still asks for the leaderboard password once per browser. Only the derived key is kept,
   never the password. No login, no Sleeper session token, never writes to Sleeper.
+- Treat the secret link like a password: share it only 1:1, never in a group, doc, ticket or repo. If it leaks, follow
+  the 3-step rotation playbook in [SECURITY.md](SECURITY.md) (new password, rebuild GG and OP, new path).
 - No AI, no API keys.
 
 ## Config
