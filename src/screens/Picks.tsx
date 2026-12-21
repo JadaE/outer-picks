@@ -14,6 +14,7 @@ import { deriveFamilyKey, validKey, FamilyKey } from '../picks/family';
 import { getSecret, setSecret, delSecret } from '../secure';
 import { restoreFromServer, onRestored, mergeRestored, weeksToShare, restoreMessage } from '../picks/restore';
 import { Avatar, Seg, View_, dayKey } from './picks/shared';
+import { applyPastedPicks } from './picks/pasteSave';
 import { WeekView } from './picks/WeekView';
 import { RecordView } from './picks/RecordView';
 import { LeaderboardScreen } from './picks/Leaderboard';
@@ -272,8 +273,7 @@ export default function Picks() {
 
       <PasteSheet open={sheet === 'paste'} onClose={() => setSheet(null)} byWeek={byWeek} curWeek={curWeek} picks={picks}
         onSave={(res) => {
-          const next = { ...picksRef.current }; let kept = 0;
-          for (const m of res.matched) { if (next[m.gameId]?.src === 'live') { kept++; continue; } next[m.gameId] = { team: m.team, week: m.week, at: Date.now(), src: 'paste' }; }
+          const { picks: next, kept } = applyPastedPicks(picksRef.current, res.matched, allGames);
           commit(next, res.matched.map(m => m.week)); setSheet(null);
           flash(`Saved ${res.matched.length - kept} picks${kept ? ` (kept ${kept} you made in the app)` : ''}`);
         }} />
