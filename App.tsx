@@ -2,11 +2,11 @@
 // Same data as GG: same picks server (GG's here.now Site Data), same leaderboard, same identity (Sleeper user_id +
 // username). Sleeper is read-only here: public GETs for league members, team names and the username lookup.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, TextInput, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, ScrollView, TextInput, ActivityIndicator, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import Picks from './src/screens/Picks';
-import { AppCtx, Ctx, Me, T } from './src/ui';
+import { AppCtx, Ctx, Me, Tap, T } from './src/ui';
 import { C } from './src/theme';
 import { sleeper, saveSetting, loadSetting } from './src/api';
 import { LEAGUES, LEADERBOARD_KEY } from './src/config';
@@ -117,22 +117,22 @@ function PickPlayer({ leagueId, names, current, onLeague, onPick, onBack }: { le
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: 18, paddingTop: 44, paddingBottom: 48, gap: 14, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
       <Text style={{ color: C.text, fontSize: 26, fontWeight: '800' }}>🎯 Outer Picks</Text>
       <Text style={T.sub}>NFL pick'em and the win-loss leaderboard from Galaxy Gridiron. Same picks and same leaderboard as the app. Read-only on Sleeper.</Text>
-      {onBack ? <Pressable onPress={onBack}><Text style={{ color: C.mint, fontWeight: '700' }}>← Back to picks{current ? ` (${current.display_name || current.username})` : ''}</Text></Pressable> : null}
+      {onBack ? <Tap onPress={onBack} label="Back to picks"><Text style={{ color: C.mint, fontWeight: '700' }}>← Back to picks{current ? ` (${current.display_name || current.username})` : ''}</Text></Tap> : null}
       <Text style={{ color: C.text, fontWeight: '800' }}>League</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {LEAGUES.map(l => <Pressable key={l.id} onPress={() => { onLeague(l.id); setHits([]); }} style={chip(l.id === leagueId)}><Text style={{ color: l.id === leagueId ? C.bg : C.mint, fontWeight: '700' }}>{names[l.id] || l.label}</Text></Pressable>)}
+        {LEAGUES.map(l => <Tap key={l.id} onPress={() => { onLeague(l.id); setHits([]); }} label={`Select league ${names[l.id] || l.label}`} accessibilityState={{ selected: l.id === leagueId }} style={chip(l.id === leagueId)}><Text style={{ color: l.id === leagueId ? C.bg : C.mint, fontWeight: '700' }}>{names[l.id] || l.label}</Text></Tap>)}
       </View>
       <Text style={{ color: C.text, fontWeight: '800' }}>Who are you?</Text>
       <TextInput testID="username" value={typed} onChangeText={setTyped} placeholder="Your Sleeper username" placeholderTextColor={C.dim} autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => choose(typed)} style={field} />
       {hits.length ? <View testID="suggestions" style={{ gap: 6 }}>
-        {hits.map(n => <Pressable key={n} onPress={() => { setTyped(n); setHits([]); }} style={{ paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.card }}><Text style={T.body}>{n}</Text></Pressable>)}
+        {hits.map(n => <Tap key={n} onPress={() => { setTyped(n); setHits([]); }} label={`Select username ${n}`} hitSlop={2} style={{ paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.card }}><Text style={T.body}>{n}</Text></Tap>)}
       </View> : null}
       {unlocked === false ? <>
         <Text style={{ color: C.text, fontWeight: '800' }}>Leaderboard password</Text>
         <TextInput testID="lbpw" value={pw} onChangeText={setPw} placeholder="From whoever runs your league's picks" placeholderTextColor={C.dim} secureTextEntry autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => choose(typed)} style={field} />
         <Text style={T.sub}>Needed once per browser to bring over your Galaxy Gridiron picks and see the leaderboard. Only a one-way code made from it is kept here.</Text>
       </> : null}
-      <Pressable disabled={busy || !typed.trim()} onPress={() => choose(typed)} style={[chip(true), { alignSelf: 'flex-start', paddingHorizontal: 22 }]}><Text style={{ color: C.bg, fontWeight: '800' }}>{busy ? '…' : 'Go'}</Text></Pressable>
+      <Tap disabled={busy || !typed.trim()} onPress={() => choose(typed)} label="Continue with Sleeper username" accessibilityState={{ disabled: busy || !typed.trim() }} style={[chip(true), { alignSelf: 'flex-start', paddingHorizontal: 22 }]}><Text style={{ color: C.bg, fontWeight: '800' }}>{busy ? '…' : 'Go'}</Text></Tap>
       {err ? <Text style={{ color: C.gold }}>{err}</Text> : null}
       <Text style={T.sub}>Please only pick yourself. Outer Picks never logs in to Sleeper and never changes anything there.</Text>
     </ScrollView>

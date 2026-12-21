@@ -6,6 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0B1022" />
     <meta name="color-scheme" content="dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.json" />
     <title>%WEB_TITLE%</title>
     <!-- Scroll fix (Android Chrome): html/body/#root are dark and exactly one viewport tall (dvh follows the
          address bar), the body never scrolls, and the app's ScrollView is the only scroller. Before, the body was the
@@ -20,5 +23,12 @@
   <body>
     <noscript>You need to enable JavaScript to run Outer Picks.</noscript>
     <div id="root"></div>
+    <script>
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+      }
+    </script>
   </body>
 </html>
