@@ -1,0 +1,11 @@
+{
+  "name": "Outer Picks",
+  "short_name": "Outer Picks",
+  "description": "NFL weekly pick'em tracker and shared leaderboard.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B1022",
+  "theme_color": "#0B1022"
+}
